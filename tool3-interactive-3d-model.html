@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive 3D Solar System Explorer</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #050816; color: #f8fafc; display: flex; flex-direction: column; min-height: 100vh; }
+    .topbar { padding: 12px 16px; background: #0f172a; border-bottom: 1px solid #1e293b; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+    .main { display: grid; grid-template-columns: 1fr 290px; flex: 1; }
+    @media (max-width: 768px) { .main { grid-template-columns: 1fr; } }
+    canvas { width: 100%; height: 100%; min-height: 380px; display: block; cursor: grab; touch-action: none; }
+    .sidebar { background: #0f172a; border-left: 1px solid #1e293b; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .ctrl { background: #1e293b; padding: 10px 12px; border-radius: 8px; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; }
+    .planet-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    button { background: #334155; color: #fff; border: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; }
+    button.active { background: #38bdf8; color: #0f172a; font-weight: 700; }
+    .fact-card { background: #0b1120; border: 1px solid #38bdf8; border-radius: 8px; padding: 12px; font-size: 0.88rem; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div><strong>3D Solar System Orbital Simulator</strong> <small style="color:#94a3b8">(Drag canvas to tilt/rotate 3D camera)</small></div>
+    <div style="display:flex; gap:8px;">
+      <button id="playBtn" class="active" onclick="togglePlay()">Pause</button>
+      <button id="trailBtn" class="active" onclick="toggleTrails()">Orbits: ON</button>
+      <button onclick="resetView()">Reset Camera</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <canvas id="space"></canvas>
+    <div class="sidebar">
+      <div class="ctrl">
+        <div style="display:flex;justify-content:space-between;"><span>Orbit Speed</span><strong id="spdLabel">1.0x</strong></div>
+        <input type="range" id="speedSlider" min="0" max="4" step="0.2" value="1" oninput="updateControls()">
+      </div>
+      <div class="ctrl">
+        <div style="display:flex;justify-content:space-between;"><span>Zoom Scale</span><strong id="zoomLabel">100%</strong></div>
+        <input type="range" id="zoomSlider" min="0.5" max="1.8" step="0.1" value="1" oninput="updateControls()">
+      </div>
+      <div class="ctrl">
+        <span>Inspect Body:</span>
+        <div class="planet-btns" id="planetButtons"></div>
+      </div>
+      <div class="fact-card" id="factBox"></div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('space');
+    const ctx = canvas.getContext('2d');
+    let running = true, showOrbits = true, speed = 1, zoom = 1;
+    let rotX = 0.55, rotY = 0.2, dragging = false, lastX = 0, lastY = 0;
+
+    const bodies = [
+      { name: "Sun", r: 22, dist: 0, spd: 0, color: "#facc15", angle: 0, info: "G-type main-sequence star containing 99.86% of the Solar System's mass." },
+      { name: "Mercury", r: 4, dist: 52, spd: 0.032, color: "#94a3b8", angle: 0.4, info: "Closest planet to the Sun; completes an orbit every 88 Earth days." },
+      { name: "Venus", r: 6.5, dist: 82, spd: 0.021, color: "#fb923c", angle: 2.1, info: "Hottest planet due to a dense CO2 atmosphere and runaway greenhouse effect." },
+      { name: "Earth", r: 7, dist: 118, spd: 0.015, color: "#38bdf8", angle: 4.0, info: "Our home world; 1 AU (149.6M km) from the Sun with liquid water oceans." },
+      { name: "Mars", r: 5.5, dist: 156, spd: 0.011, color: "#ef4444", angle: 1.2, info: "Home to Olympus Mons, the largest volcano in the Solar System." },
+      { name: "Jupiter", r: 13, dist: 210, spd: 0.006, color: "#d97706", angle: 5.2, info: "Largest planet; a gas giant with 95 known moons and the Great Red Spot." }
+    ];
+    let selected = bodies[3];
+
+    function initUI() {
+      const btnWrap = document.getElementById('planetButtons');
+      bodies.forEach(b => {
+        const btn = document.createElement('button');
+        btn.textContent = b.name;
+        if (b === selected) btn.classList.add('active');
+        btn.onclick = () => {
+          selected = b;
+          document.querySelectorAll('#planetButtons button').forEach(x => x.classList.remove('active'));
+          btn.classList.add('active');
+          updateFacts();
+        };
+        btnWrap.appendChild(btn);
+      });
+      updateFacts();
+    }
+
+    function updateFacts() {
+      document.getElementById('factBox').innerHTML = `<strong>${selected.name}</strong><br><span style="color:#cbd5e1">${selected.info}</span>`;
+    }
+
+    function updateControls() {
+      speed = +document.getElementById('speedSlider').value;
+      zoom = +document.getElementById('zoomSlider').value;
+      document.getElementById('spdLabel').textContent = speed.toFixed(1) + 'x';
+      document.getElementById('zoomLabel').textContent = Math.round(zoom * 100) + '%';
+    }
+
+    function togglePlay() {
+      running = !running;
+      const b = document.getElementById('playBtn');
+      b.textContent = running ? 'Pause' : 'Resume';
+      b.classList.toggle('active', running);
+    }
+
+    function toggleTrails() {
+      showOrbits = !showOrbits;
+      const b = document.getElementById('trailBtn');
+      b.textContent = showOrbits ? 'Orbits: ON' : 'Orbits: OFF';
+      b.classList.toggle('active', showOrbits);
+    }
+
+    function resetView() { rotX = 0.55; rotY = 0.2; zoom = 1; document.getElementById('zoomSlider').value = 1; updateControls(); }
+
+    function project(x, y, z) {
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+      const x1 = x * cosY - z * sinY;
+      const z1 = z * cosY + x * sinY;
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const y2 = y * cosX - z1 * sinX;
+      const z2 = z1 * cosX + y * sinX;
+      const fov = 500;
+      const scale = (fov / (fov + z2)) * zoom;
+      return { sx: canvas.width / 2 + x1 * scale, sy: canvas.height / 2 + y2 * scale, scale, depth: z2 };
+    }
+
+    function draw() {
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      ctx.fillStyle = '#050816';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (showOrbits) {
+        bodies.slice(1).forEach(b => {
+          ctx.beginPath();
+          for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.15) {
+            const p = project(Math.cos(a) * b.dist, 0, Math.sin(a) * b.dist);
+            if (a === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
+          }
+          ctx.strokeStyle = b === selected ? 'rgba(56,189,248,0.65)' : 'rgba(148,163,184,0.2)';
+          ctx.lineWidth = b === selected ? 1.8 : 1;
+          ctx.stroke();
+        });
+      }
+
+      const renderList = bodies.map(b => {
+        if (running) b.angle += b.spd * speed;
+        const p = project(Math.cos(b.angle) * b.dist, 0, Math.sin(b.angle) * b.dist);
+        return { b, p };
+      }).sort((a, b) => b.p.depth - a.p.depth);
+
+      renderList.forEach(({ b, p }) => {
+        const rad = Math.max(2, b.r * p.scale);
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+        if (b === selected) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '12px system-ui';
+        ctx.fillText(b.name, p.sx + rad + 5, p.sy + 4);
+      });
+      requestAnimationFrame(draw);
+    }
+
+    canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('pointerup', () => dragging = false);
+    window.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      rotY += (e.clientX - lastX) * 0.008;
+      rotX = Math.max(-1.4, Math.min(1.4, rotX + (e.clientY - lastY) * 0.008));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+
+    initUI();
+    draw();
+  </script>
+</body>
+</html>

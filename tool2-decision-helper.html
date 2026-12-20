@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ML Compute & GPU Decision Helper</title>
+  <style>
+    :root { --bg: #f8fafc; --card: #ffffff; --primary: #2563eb; --text: #0f172a; --muted: #64748b; --border: #e2e8f0; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 920px; margin: auto; display: grid; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button { border: 1px solid var(--border); background: #f1f5f9; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-weight: 500; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .slider-box { background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+    input[type="range"] { width: 100%; margin-top: 6px; accent-color: var(--primary); }
+    .option-row { display: grid; grid-template-columns: 50px 1fr auto; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; transition: transform 0.2s; }
+    .option-row.top { border: 2px solid var(--primary); background: #eff6ff; }
+    .rank { font-size: 1.25rem; font-weight: 800; color: var(--primary); text-align: center; }
+    .score-pill { background: var(--primary); color: #fff; padding: 6px 12px; border-radius: 99px; font-weight: 700; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1 style="margin:0 0 4px; font-size:1.35rem;">AI Compute & GPU Instance Decision Helper</h1>
+      <p style="margin:0; color:var(--muted); font-size:0.9rem;">Adjust priority weights and budget cap to live-rank the best compute option.</p>
+      <div class="presets">
+        <button class="primary" onclick="applyPreset(9, 8, 4, 7, 5)">Preset: LLM / ViT Training</button>
+        <button onclick="applyPreset(4, 6, 9, 9, 4)">Preset: Real-Time Inference</button>
+        <button onclick="applyPreset(3, 4, 10, 6, 1.5)">Preset: Student / Budget Lab</button>
+        <button onclick="applyPreset(5, 5, 5, 5, 5)">Reset Equal Weights</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>1. Priority Sliders (1 = Low, 10 = Critical) & Max Budget</strong>
+      <div class="sliders" style="margin-top:12px;">
+        <div class="slider-box">
+          <div style="display:flex;justify-content:space-between;"><span>VRAM Capacity</span><strong id="v_vram">7</strong></div>
+          <input type="range" id="w_vram" min="1" max="10" value="7" oninput="recalculate()">
+        </div>
+        <div class="slider-box">
+          <div style="display:flex;justify-content:space-between;"><span>Raw Tensor Speed</span><strong id="v_speed">8</strong></div>
+          <input type="range" id="w_speed" min="1" max="10" value="8" oninput="recalculate()">
+        </div>
+        <div class="slider-box">
+          <div style="display:flex;justify-content:space-between;"><span>Cost Efficiency</span><strong id="v_cost">6</strong></div>
+          <input type="range" id="w_cost" min="1" max="10" value="6" oninput="recalculate()">
+        </div>
+        <div class="slider-box">
+          <div style="display:flex;justify-content:space-between;"><span>Spot Availability</span><strong id="v_avail">5</strong></div>
+          <input type="range" id="w_avail" min="1" max="10" value="5" oninput="recalculate()">
+        </div>
+        <div class="slider-box">
+          <div style="display:flex;justify-content:space-between;"><span>Max Hourly Cap</span><strong id="v_cap">$5.00/hr</strong></div>
+          <input type="range" id="max_price" min="0.5" max="5.0" step="0.25" value="5.0" oninput="recalculate()">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>2. Live Ranked Recommendations</strong>
+      <div id="results" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const options = [
+      { name: "NVIDIA H100 (80GB SXM)", price: 3.95, vram: 10, speed: 10, cost: 4, avail: 5, note: "Best for multi-billion parameter training & large batch ViTs." },
+      { name: "NVIDIA A100 (80GB PCIe)", price: 2.10, vram: 9, speed: 8, cost: 7, avail: 7, note: "Balanced workhorse for medical imaging & fine-tuning." },
+      { name: "NVIDIA L40S (48GB)", price: 1.15, vram: 7, speed: 7, cost: 8, avail: 8, note: "Strong price-to-performance for vision & 3D workloads." },
+      { name: "NVIDIA T4 / L4 (16–24GB)", price: 0.55, vram: 4, speed: 4, cost: 10, avail: 10, note: "Ideal for lightweight inference, Colab prototyping & low budgets." }
+    ];
+
+    function applyPreset(vram, speed, cost, avail, cap) {
+      document.getElementById('w_vram').value = vram;
+      document.getElementById('w_speed').value = speed;
+      document.getElementById('w_cost').value = cost;
+      document.getElementById('w_avail').value = avail;
+      document.getElementById('max_price').value = cap;
+      recalculate();
+    }
+
+    function recalculate() {
+      const wV = +document.getElementById('w_vram').value;
+      const wS = +document.getElementById('w_speed').value;
+      const wC = +document.getElementById('w_cost').value;
+      const wA = +document.getElementById('w_avail').value;
+      const cap = +document.getElementById('max_price').value;
+
+      document.getElementById('v_vram').textContent = wV;
+      document.getElementById('v_speed').textContent = wS;
+      document.getElementById('v_cost').textContent = wC;
+      document.getElementById('v_avail').textContent = wA;
+      document.getElementById('v_cap').textContent = `$${cap.toFixed(2)}/hr`;
+
+      const totalW = wV + wS + wC + wA;
+      const filtered = options.filter(o => o.price <= cap).map(o => {
+        const weighted = ((o.vram * wV + o.speed * wS + o.cost * wC + o.avail * wA) / totalW) * 10;
+        return { ...o, score: weighted.toFixed(1) };
+      }).sort((a, b) => b.score - a.score);
+
+      const box = document.getElementById('results');
+      if (!filtered.length) {
+        box.innerHTML = `<p style="color:#dc2626;">No instances match under $${cap.toFixed(2)}/hr. Increase the Max Hourly Cap slider.</p>`;
+        return;
+      }
+      box.innerHTML = filtered.map((o, idx) => `
+        <div class="option-row ${idx === 0 ? 'top' : ''}">
+          <div class="rank">#${idx + 1}</div>
+          <div>
+            <strong>${o.name}</strong> <span style="color:var(--muted);font-size:0.85rem;">($${o.price.toFixed(2)}/hr)</span>
+            <div style="font-size:0.85rem;color:var(--muted);margin-top:3px;">${o.note}</div>
+          </div>
+          <div class="score-pill">${o.score} / 100</div>
+        </div>
+      `).join('');
+    }
+    recalculate();
+  </script>
+</body>
+</html>

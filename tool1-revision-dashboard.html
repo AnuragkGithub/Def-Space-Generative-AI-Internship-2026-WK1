@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transformer & Deep Learning Revision Hub</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .container { max-width: 960px; margin: auto; display: grid; gap: 16px; }
+    header { background: var(--card); padding: 18px; border-radius: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .countdown { background: #0b1120; padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; display: flex; align-items: center; gap: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .card { background: var(--card); padding: 18px; border-radius: 12px; border: 1px solid #334155; }
+    .progress-wrap { background: #0b1120; height: 12px; border-radius: 99px; overflow: hidden; margin: 10px 0 14px; }
+    .progress-bar { background: var(--ok); height: 100%; width: 0%; transition: width 0.3s; }
+    .filters { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    button { background: #334155; color: var(--text); border: none; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+    button.active, button.primary { background: var(--accent); color: #0f172a; font-weight: 600; }
+    .topic { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #334155; }
+    .tag { font-size: 0.72rem; padding: 2px 8px; border-radius: 99px; background: #0b1120; color: var(--accent); }
+    .flashcard { background: #0b1120; border: 1px solid var(--accent); border-radius: 10px; padding: 24px; min-height: 140px; display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer; font-size: 1rem; line-height: 1.45; margin: 10px 0; }
+    .quiz-opt { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 10px; background: #0b1120; border: 1px solid #334155; }
+    .quiz-opt.correct { border-color: var(--ok); background: rgba(34, 197, 94, 0.15); }
+    .quiz-opt.wrong { border-color: #ef4444; background: rgba(239, 68, 68, 0.15); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Deep Learning & Transformer Revision Hub</h1>
+        <small style="color: var(--muted)">Interactive Study & Exam Readiness Tracker</small>
+      </div>
+      <div class="countdown">
+        <span>Exam In: <strong id="timerText">14d 06h 30m</strong></span>
+        <button onclick="resetTimer()">Reset Timer</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Topic Checklist -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>1. Syllabus Checklist</strong>
+          <span id="pctText">0%</span>
+        </div>
+        <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="filters">
+          <button class="active" onclick="filterTopics('all', this)">All</button>
+          <button onclick="filterTopics('Core', this)">Core</button>
+          <button onclick="filterTopics('Advanced', this)">Advanced</button>
+          <button onclick="clearChecklist()">Reset Checks</button>
+        </div>
+        <div id="topicList"></div>
+      </div>
+
+      <!-- Flashcards -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between;">
+          <strong>2. Active Recall Flip-Cards</strong>
+          <span id="cardIndex" style="color:var(--muted)">1 / 4</span>
+        </div>
+        <div class="flashcard" id="flashcard" onclick="flipCard()">Click to flip card</div>
+        <div style="display:flex; gap:8px; justify-content:space-between;">
+          <button onclick="prevCard()">← Previous</button>
+          <button class="primary" onclick="flipCard()">Flip Card</button>
+          <button onclick="nextCard()">Next →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scored Quiz -->
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <strong>3. Quick Self-Assessment Quiz</strong>
+        <div>
+          <span id="scoreBadge" style="margin-right:10px; color:var(--accent); font-weight:600;">Score: 0 / 3</span>
+          <button onclick="resetQuiz()">Retake Quiz</button>
+        </div>
+      </div>
+      <div id="quizBox" style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <script>
+    const topics = [
+      { id: 1, name: "Scaled Dot-Product Attention", level: "Core", done: true },
+      { id: 2, name: "Multi-Head Attention Projections", level: "Core", done: false },
+      { id: 3, name: "Sinusoidal & RoPE Positional Encoding", level: "Core", done: false },
+      { id: 4, name: "Vision Transformer (ViT) Patch Embeddings", level: "Advanced", done: false },
+      { id: 5, name: "KV-Cache & FlashAttention Optimization", level: "Advanced", done: false }
+    ];
+    let currentFilter = 'all';
+
+    function renderTopics() {
+      const list = document.getElementById('topicList');
+      list.innerHTML = '';
+      topics.filter(t => currentFilter === 'all' || t.level === currentFilter).forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'topic';
+        div.innerHTML = `<label style="display:flex;gap:8px;align-items:center;cursor:pointer;">
+          <input type="checkbox" ${t.done ? 'checked' : ''} onchange="toggleTopic(${t.id})">
+          <span style="${t.done ? 'text-decoration:line-through;color:#94a3b8' : ''}">${t.name}</span>
+        </label><span class="tag">${t.level}</span>`;
+        list.appendChild(div);
+      });
+      const pct = Math.round((topics.filter(t => t.done).length / topics.length) * 100);
+      document.getElementById('progressBar').style.width = pct + '%';
+      document.getElementById('pctText').textContent = pct + '%';
+    }
+    function toggleTopic(id) { const t = topics.find(x => x.id === id); t.done = !t.done; renderTopics(); }
+    function filterTopics(lvl, btn) {
+      currentFilter = lvl;
+      document.querySelectorAll('.filters button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      renderTopics();
+    }
+    function clearChecklist() { topics.forEach(t => t.done = false); renderTopics(); }
+
+    const cards = [
+      { q: "Why do we divide QK^T by sqrt(d_k)?", a: "To prevent large dot products from pushing softmax into regions with tiny gradients." },
+      { q: "What replaces recurrence in standard Transformers?", a: "Self-attention mechanisms combined with positional encodings." },
+      { q: "How does Vision Transformer (ViT) process a 2D image?", a: "It splits the image into fixed-size patches (e.g., 16x16), flattens them, and linearly projects them into token embeddings." },
+      { q: "What is the time & memory complexity of standard self-attention with sequence length N?", a: "Quadratic: O(N^2) with respect to sequence length." }
+    ];
+    let cIdx = 0, flipped = false;
+    function renderCard() {
+      document.getElementById('cardIndex').textContent = `${cIdx + 1} / ${cards.length}`;
+      document.getElementById('flashcard').textContent = flipped ? cards[cIdx].a : cards[cIdx].q;
+    }
+    function flipCard() { flipped = !flipped; renderCard(); }
+    function nextCard() { cIdx = (cIdx + 1) % cards.length; flipped = false; renderCard(); }
+    function prevCard() { cIdx = (cIdx - 1 + cards.length) % cards.length; flipped = false; renderCard(); }
+
+    const quizData = [
+      { q: "Q1. Which component allows a Transformer to attend to information from different representation subspaces?", opts: ["Layer Normalization", "Multi-Head Attention", "Residual Dropout"], ans: 1 },
+      { q: "Q2. In a decoder-only LLM, what prevents tokens from attending to future positions?", opts: ["Causal Masking", "Batch Normalization", "Cross-Attention"], ans: 0 },
+      { q: "Q3. What special token is prepended in ViT for image classification?", opts: ["[SEP]", "[CLS]", "[MASK]"], ans: 1 }
+    ];
+    let answered = {};
+    function renderQuiz() {
+      const box = document.getElementById('quizBox');
+      box.innerHTML = '';
+      quizData.forEach((item, qi) => {
+        const wrap = document.createElement('div');
+        wrap.style.marginBottom = '14px';
+        wrap.innerHTML = `<div style="margin-bottom:6px;font-weight:600;">${item.q}</div>`;
+        item.opts.forEach((opt, oi) => {
+          const btn = document.createElement('button');
+          btn.className = 'quiz-opt';
+          if (answered[qi] !== undefined) {
+            if (oi === item.ans) btn.classList.add('correct');
+            else if (oi === answered[qi]) btn.classList.add('wrong');
+          }
+          btn.textContent = opt;
+          btn.onclick = () => { if (answered[qi] === undefined) { answered[qi] = oi; updateScore(); renderQuiz(); } };
+          wrap.appendChild(btn);
+        });
+        box.appendChild(wrap);
+      });
+    }
+    function updateScore() {
+      let s = 0;
+      quizData.forEach((q, i) => { if (answered[i] === q.ans) s++; });
+      document.getElementById('scoreBadge').textContent = `Score: ${s} / ${quizData.length}`;
+    }
+    function resetQuiz() { answered = {}; updateScore(); renderQuiz(); }
+
+    let secondsLeft = 14 * 86400 + 6 * 3600 + 30 * 60;
+    setInterval(() => {
+      if (secondsLeft > 0) secondsLeft--;
+      const d = Math.floor(secondsLeft / 86400);
+      const h = Math.floor((secondsLeft % 86400) / 3600);
+      const m = Math.floor((secondsLeft % 3600) / 60);
+      const s = secondsLeft % 60;
+      document.getElementById('timerText').textContent = `${d}d ${h}h ${m}m ${s}s`;
+    }, 1000);
+    function resetTimer() { secondsLeft = 14 * 86400; }
+
+    renderTopics(); renderCard(); renderQuiz();
+  </script>
+</body>
+</html>
